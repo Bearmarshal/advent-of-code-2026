@@ -102,6 +102,39 @@ class TileMap[T]:
 					open_set.put(AStarItem(new_distance + remaining_heuristic, remaining_heuristic, (neighbour, new_distance, accumulator(self, neighbour, accumulated))))
 		return None
 	
+	def directional_a_star[A](self,
+			entry_dir: Direction,
+			start: Position,
+			end: Position,
+			exit_dir: Direction,
+			neighbours: Callable[[Self, Direction, Position], Sequence[tuple[Direction, Position]]] = lambda self, in_dir, position: [(direction, neighbour) for direction in CardinalDirection if direction != in_dir and (neighbour := position + direction) in self],
+			heuristic: Callable[[Self, Direction, Position, Position, Direction], int] = lambda self, in_dir, position, end, exit_dir: position.get_manhattan_distance(end),
+			cost: Callable[[Self, Direction, Position, Direction], int] = lambda self, in_dir, position, out_dir: 1,
+			accumulator: Callable[[Self, Direction, Position, Direction, A], A] = lambda self, in_dir, position, out_dir, accumulated: accumulated + [(in_dir, position)],
+			initial_acc: Callable[[Self, Direction, Position], A] = lambda self, entry_dir, start: []) -> A | None:
+		open_set = queue.PriorityQueue()
+		cost_heuristic = heuristic(self, entry_dir, start, end, exit_dir)
+		open_set.put(AStarItem(cost_heuristic, cost_heuristic, (entry_dir, start, 0, initial_acc(self, entry_dir, start))))
+		closed_set = {}
+		while open_set.qsize():
+			prioritised_item = open_set.get()
+			in_dir, position, distance, accumulated = prioritised_item.item
+			if position == None:
+				return accumulated
+			if position == end:
+				final_distance = distance + cost(self, in_dir, position, exit_dir)
+				open_set.put(AStarItem(final_distance, 0, (None, None, final_distance, accumulator(self, in_dir, position, exit_dir, accumulated))))
+				continue
+			if (in_dir, position) in closed_set:
+				continue
+			closed_set[(in_dir, position)] = accumulated
+			for neighbour_in_dir, neighbour in neighbours(self, in_dir, position):
+				if (neighbour_in_dir, neighbour) not in closed_set:
+					new_distance = distance + cost(self, in_dir, position, -neighbour_in_dir)
+					remaining_heuristic = heuristic(self, neighbour_in_dir, neighbour, end, exit_dir)
+					open_set.put(AStarItem(new_distance + remaining_heuristic, remaining_heuristic, (neighbour_in_dir, neighbour, new_distance, accumulator(self, in_dir, position, -neighbour_in_dir, accumulated))))
+		return None
+	
 	def find_all_shortest_paths(self,
 			start: Position,
 			end: Position,
